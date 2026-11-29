@@ -56,7 +56,7 @@ import {
   Moon,
   BellRing,
 } from "lucide-react";
-import { Capacitor, CapacitorHttp } from "@capacitor/core";
+import { Capacitor, CapacitorHttp, registerPlugin } from "@capacitor/core";
 import { Device } from "@capacitor/device";
 import { AdMob, BannerAdPosition, BannerAdSize, BannerAdPluginEvents, InterstitialAdPluginEvents } from "@capacitor-community/admob";
 import { App as CapApp } from "@capacitor/app";
@@ -205,7 +205,19 @@ const INTER_AD_ID = "ca-app-pub-9653756747871964/8973922092";
 // 배너를 넣지 않는 화면: 약관·개인정보처리방침 (하단 탭은 없앴어요)
 const NO_AD_VIEWS = ["privacy", "terms"];
 let adReady = null; // 광고 초기화는 앱이 켜질 때 한 번만
-const initAds = () =>
+// 구글 테스트 로봇 기기(Firebase Test Lab = Play 「출시 전 보고서」)면 광고를 아예 띄우지 않아요.
+// 로봇이 광고를 누르면 AdMob 무효 트래픽으로 계정이 정지돼요(2026-11-29 실제로 29일 정지). 배너·전면·종료 창 모두 initAds()를 거쳐요.
+const RobotCheck = registerPlugin("RobotCheck");
+let robotRun = null;
+const isRobot = () =>
+  (robotRun ||= Capacitor.isNativePlatform()
+    ? RobotCheck.isRobot().then((r) => !!r?.robot).catch(() => false)
+    : Promise.resolve(false));
+const initAds = async () => {
+  if (await isRobot()) throw new Error("robot");
+  return initAdsOnce();
+};
+const initAdsOnce = () =>
   (adReady ||= Device.getInfo()
     .then((info) => { AD_TESTING = !!info.isVirtual; }, () => {})
     .then(() => AdMob.initialize({ initializeForTesting: AD_TESTING }))

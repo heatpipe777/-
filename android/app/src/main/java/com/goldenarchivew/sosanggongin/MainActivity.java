@@ -9,6 +9,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // 구글 테스트 로봇(Play 출시 전 보고서) 기기면 광고를 띄우지 않으려고 확인하는 기능 (AdMob 무효 트래픽 방지)
+        registerPlugin(RobotCheckPlugin.class);
         super.onCreate(savedInstanceState);
         WebView webView = getBridge().getWebView();
         // 화면 끝에서 더 당길 때 화면 전체가 늘어났다 돌아오는(울렁거리는) 안드로이드 기본 효과를 꺼요
