@@ -25,9 +25,9 @@ const check = async () => {
 let ok = true;
 try {
   sh("settings", "put", "system", "firebase.test.lab", "true"); restart();
-  const r = await check(); const pass = !r.pad && !r.view;
+  const r = await check(false); const pass = !r.pad && !r.view;
   console.log(pass ? "✅" : "❌", "로봇 기기: 광고 없음", JSON.stringify(r)); ok &&= pass;
 } finally { sh("settings", "delete", "system", "firebase.test.lab"); }
 restart();
-{ const r = await check(); const pass = !!r.pad && r.view; console.log(pass ? "✅" : "❌", "보통 기기: 배너 뜸", JSON.stringify(r)); ok &&= pass; }
+{ const r = await check(true); const pass = !!r.pad && r.view; console.log(pass ? "✅" : "❌", "보통 기기: 배너 뜸", JSON.stringify(r)); ok &&= pass; }
 process.exit(ok ? 0 : 1);
