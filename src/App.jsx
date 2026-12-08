@@ -219,7 +219,10 @@ const initAds = async () => {
 };
 const initAdsOnce = () =>
   (adReady ||= Device.getInfo()
-    .then((info) => { AD_TESTING = !!info.isVirtual; }, () => {})
+    // 테스트 번호 = 에뮬레이터면 무조건(개발판·출시판 상관없이). Device + 네이티브 Build 둘 중 하나라도 에뮬레이터면 테스트, 확인 실패도 테스트(안전 쪽)
+    .then((info) => !!info.isVirtual, () => true)
+    .then((virt) => (virt ? true : RobotCheck.isEmulator().then((r) => !!r?.emulator, () => true)))
+    .then((emu) => { AD_TESTING = emu; })
     .then(() => AdMob.initialize({ initializeForTesting: AD_TESTING }))
     .catch(() => {
       adReady = null;

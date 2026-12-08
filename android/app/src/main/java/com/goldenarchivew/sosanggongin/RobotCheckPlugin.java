@@ -1,5 +1,6 @@
 package com.goldenarchivew.sosanggongin;
 
+import android.os.Build;
 import android.provider.Settings;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -19,5 +20,18 @@ public class RobotCheckPlugin extends Plugin {
             robot = "true".equals(Settings.System.getString(getContext().getContentResolver(), "firebase.test.lab"));
         } catch (Exception e) { /* 못 읽으면 사람으로 봄 */ }
         JSObject r = new JSObject(); r.put("robot", robot); call.resolve(r);
+    }
+
+    // 에뮬레이터인지(광고 테스트 번호용) — 출시판을 에뮬레이터에 깔아도 실제 광고가 안 불리게(키트 「광고점검해」)
+    @PluginMethod
+    public void isEmulator(PluginCall call) {
+        boolean emu = false;
+        try {
+            emu = Build.FINGERPRINT.startsWith("generic") || Build.FINGERPRINT.contains("emulator")
+                || Build.HARDWARE.contains("goldfish") || Build.HARDWARE.contains("ranchu")
+                || Build.PRODUCT.contains("sdk") || Build.PRODUCT.contains("emulator")
+                || Build.MODEL.contains("Emulator") || Build.MODEL.contains("Android SDK built for");
+        } catch (Exception e) { emu = true; /* 못 읽으면 안전하게 테스트 번호 */ }
+        JSObject r = new JSObject(); r.put("emulator", emu); call.resolve(r);
     }
 }
