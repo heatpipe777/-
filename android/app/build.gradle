@@ -37,8 +37,16 @@ android {
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
             }
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // R8(코드 줄이기): Play 요구(2027-02-15, DEX 10MB 이상). 리소스 줄이기는 켜지 않음(이름으로 부르는 알림 아이콘·소리)
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            // 출시판과 같은 R8 조건 시험: ORG_GRADLE_PROJECT_r8=1 bash scripts/dev/run.sh
+            if (project.hasProperty("r8")) {
+                minifyEnabled true
+                proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            }
         }
     }
 }
