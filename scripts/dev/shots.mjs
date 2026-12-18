@@ -51,7 +51,7 @@ const PREFS = {
 };
 
 let { ws, ev } = await connect();
-await ev(`localStorage.setItem("prefs", ${JSON.stringify(JSON.stringify(PREFS))}); localStorage.setItem("homeUpcoming","subsidy"); localStorage.setItem("interAd", JSON.stringify({ last: Date.now() })); location.reload(); true`);
+await ev(`localStorage.setItem("prefs", ${JSON.stringify(JSON.stringify(PREFS))}); localStorage.setItem("interAd", JSON.stringify({ last: Date.now() })); location.reload(); true`);
 ws.close();
 await sleep(5000);
 ({ ws, ev } = await connect());
@@ -95,7 +95,7 @@ const SHOTS = [
   ["01_home", ["home"]],
   ["02_list", ["home", "지원금 찾기"]],
   ["03_detail", ["고효율기기"]],
-  ["04_schedule", ["home", " 일정", "일정 전체 보기"]],
+  ["04_schedule", ["home", "일정 전체 보기"]],
   ["05_calc", ["calc:clear", "home", "사장님 필수 계산기"]],
   ["06_rates", ["home", "금리·환율"]],
   ["07_center", ["home", "지역센터"]],

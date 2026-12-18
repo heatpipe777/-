@@ -102,8 +102,6 @@ import calc_allowanceImg from "./assets/calc/allowance.webp";
 import calc_severanceImg from "./assets/calc/severance.webp";
 import calc_cardfeeImg from "./assets/calc/cardfee.webp";
 import calc_minwageImg from "./assets/calc/minwage.webp";
-import calcArtImg from "./assets/home-tiles/calc-art.webp";
-import noticeImg from "./assets/home-tiles/notice.webp";
 import mascotCoinImg from "./assets/mascot/coin.webp";
 import mascotLogoImg from "./assets/mascot/logo.webp";
 import mascotHelloImg from "./assets/mascot/hello.webp";
@@ -120,25 +118,10 @@ import newsRegionImg from "./assets/news/region.webp";
 import newsDigitalImg from "./assets/news/digital.webp";
 import newsLaborImg from "./assets/news/labor.webp";
 
-const BLUE = "#3D63DD";
-const BLUE_SOFT = "#EEF2FE";
-const TEXT = "#1F2430";
-const MUTED = "#8B93A7";
-const BORDER = "#EAEBF1";
-const GREEN = "#2F9E63";
-const GREEN_SOFT = "#EAF7F0";
-const RED = "#E5484D";
-const RED_SOFT = "#FDEDED";
-const GOLD = "#B8862A";
-const GOLD_SOFT = "#FBF3E1";
-
-// 앱 전체 공통 스타일 — 홈 화면 시안과 같은 느낌으로 맞춰요
-const CARD = { background: "#FFFFFF", border: "1px solid #EEF0F6", boxShadow: "0 4px 16px rgba(40,60,120,0.05)" };
-const CHIP_ON = { background: "linear-gradient(135deg, #5B8DF7, #3D63DD)", color: "white", boxShadow: "0 4px 10px rgba(61,99,221,0.22)" };
-const CHIP_OFF = { background: "#F3F5FA", color: MUTED };
-const INPUT_BG = "#F3F5FA";
-const BTN_PRIMARY = { background: "linear-gradient(135deg, #5B8DF7, #3D63DD)", color: "white", boxShadow: "0 8px 18px rgba(61,99,221,0.28)" };
-
+import { BLUE, BLUE_SOFT, TEXT, MUTED, BORDER, GREEN, GREEN_SOFT, RED, RED_SOFT, GOLD, GOLD_SOFT, CARD, CHIP_ON, CHIP_OFF, INPUT_BG, BTN_PRIMARY } from "./tokens.js";
+import HomeReceipt from "./HomeReceipt.jsx";
+import { NoticeList, NoticeRow, NoticeDetail, NoticeHeart, resetNoticeFilter } from "./NoticeScreens.jsx";
+import { useNotices, useNoticeFavs, noticesFor, isFresh } from "./notices.js";
 const NEWS_CATEGORIES = ["전체", "정책자금", "고정비", "인건비", "지역·상권", "세제·제도", "디지털"];
 const NEWS_CATEGORY_STYLE = {
   정책자금: { bg: BLUE_SOFT, color: BLUE },
@@ -1395,6 +1378,15 @@ const PROGRAM_IMG_KEY = {
   2: "seoul", 3: "gyeonggi", 7: "daegu", 8: "incheon", 11: "gangwon", 12: "jeju", 13: "gwangju", 14: "daejeon", 15: "daejeon",
   16: "gyeongnam", 17: "ulsan", 18: "chungbuk", 19: "sejong", 21: "chungnam", 22: "jeonbuk", 26: "hampyeong",
 };
+// 갚아야 하는 돈(대출·보증·이자 지원)인지 — 정보 파일에 loan 값(true/false)이 있으면 그 값을 먼저 써요
+const isLoan = (p) => p.loan ?? ((["경영", "보증", "신용"].includes(p.category) && !/지원금/.test(p.name)) || p.id === 104);
+// 영수증 한 줄: 금액 글에서 숫자만 크게 뽑고 전체 글은 아래 작은 글씨로 (총 예산 "규모"는 받을 금액이 아니라서 안 뽑아요)
+function receiptItem(p) {
+  const d = getDday(p.deadline);
+  const m = /규모/.test(p.amountLabel) ? null : p.amountLabel.match(/((최대|월|연)\s*)?[\d,.]+(~[\d,.]+)?\s*(억원|만\s?원|%)(~[\d,.]+(억원|만원))?(\s*환급)?/);
+  const value = m ? m[0] : "";
+  return { id: p.id, name: p.name, value, note: value === p.amountLabel ? groupOf(p).key : p.amountLabel, when: p.recurring ? "상시접수" : d === 0 ? "오늘 마감" : `D-${d}`, urgent: !p.recurring && d <= 14 };
+}
 // 작은 입체 아이콘 (설정 줄·메뉴 등) — 이름으로 불러요
 const MINI_IMG_FILES = import.meta.glob("./assets/mini/*.webp", { eager: true, import: "default" });
 const mini = (name) => MINI_IMG_FILES[`./assets/mini/${name}.webp`];
@@ -4138,56 +4130,6 @@ function HomeScheduleList({ favorites, myEvents, taxStaff, onOpen, onAdd }) {
   );
 }
 
-// 마감이 가까운 지원금 3개 (상시 접수 사업은 마감일이 없어서 제외)
-const RANK_TONES = [
-  { bg: "#FEEBF1", fg: "#F04D6E" },
-  { bg: "#F0E9FD", fg: "#8B62D9" },
-  { bg: "#E6F0FE", fg: "#3D72E8" },
-];
-function DeadlineSoonList({ onSelect }) {
-  const items = ALL_PROGRAMS.filter((p) => !isExpired(p) && p.deadline !== "2099-12-31")
-    .sort((a, b) => getDday(a.deadline) - getDday(b.deadline))
-    .slice(0, 3);
-
-  if (items.length === 0) {
-    return <p className="text-[12px] py-3 text-center" style={{ color: MUTED }}>지금 마감이 임박한 지원금이 없어요</p>;
-  }
-
-  return (
-    <div>
-      {items.map((p, index) => {
-        const d = getDday(p.deadline);
-        const urgent = d <= 7;
-        const tone = RANK_TONES[index];
-        return (
-          <button
-            key={p.id}
-            onClick={() => onSelect(p.id)}
-            className="w-full flex items-center gap-2.5 py-2.5"
-            style={{ borderTop: index > 0 ? "1px solid #F1F2F6" : "none" }}
-          >
-            <span
-              className="w-6 h-6 rounded-full flex items-center justify-center text-[12px] font-extrabold shrink-0 tabular-nums"
-              style={{ background: tone.bg, color: tone.fg }}
-            >
-              {index + 1}
-            </span>
-            <span className="text-[13.5px] font-semibold truncate flex-1 text-left" style={{ color: TEXT }}>
-              {p.name}
-            </span>
-            <span
-              className="text-[11.5px] font-bold px-2 py-1 rounded-lg shrink-0 tabular-nums"
-              style={urgent ? { background: RED, color: "white" } : { background: tone.bg, color: tone.fg }}
-            >
-              {d === 0 ? "오늘 마감" : `D-${d}`}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 // ---- 사장님 필수 계산기 툴킷 ----
 // ---- 사장님 필수 계산기 ----
 // 숫자 입력: 내부 값은 숫자, 화면에는 천 단위 쉼표를 붙여 보여줘요
@@ -5071,28 +5013,13 @@ export default function App() {
   const [alertStyle, setAlertStyle] = useState(ALERT_STYLE_DEFAULT); // 소리·진동·팝업·방해금지 등
   const setStyle = (patch) => setAlertStyle((st) => ({ ...st, ...patch }));
   const [scheduledAlerts, setScheduledAlerts] = useState([]); // MY 화면 미리보기용
-  const [homeUpcoming, setHomeUpcoming] = useState(() => {
-    try {
-      return localStorage.getItem("homeUpcoming") === "mine" ? "mine" : "subsidy";
-    } catch (e) {
-      return "subsidy";
-    }
-  });
-  const setHomeUpcomingSaved = (v) => {
-    setHomeUpcoming(v);
-    try {
-      localStorage.setItem("homeUpcoming", v);
-    } catch (e) {
-      // 저장이 안 돼도 괜찮아요
-    }
-  };
   const [myEvents, setMyEvents] = useState([]); // 사장님이 직접 등록한 일정 (월급날·임대료 등)
   const [nickname, setNickname] = useState(""); // 처음 실행 때 입력한 이름
   const [onboardDone, setOnboardDone] = useState(false);
   const callName = callNameOf(nickname);
-  // 좁은 자리(홈 타일·전환 버튼)에는 긴 이름 대신 "내"를 써요 (예: 김사장가게님 → 내 일정)
-  const shortCall = callName.length <= 4 ? callName : "내";
   const [notifyIds, setNotifyIds] = useState(new Set());
+  const notices = useNotices();
+  const noticeFavs = useNoticeFavs();
   const [diagnosis, setDiagnosis] = useState(null); // { region, revenueBand, yearsBand } | null
   const [diagStep, setDiagStep] = useState(0);
   const [diagAnswers, setDiagAnswers] = useState({ region: null, revenueBand: null, yearsBand: null });
@@ -5111,8 +5038,9 @@ export default function App() {
   }, []);
   useLayoutEffect(() => {
     if (scrollKeyRef.current === scrollKey) return;
+    const prevKey = scrollKeyRef.current;
     scrollKeyRef.current = scrollKey;
-    const restore = scrollKey.startsWith("tab:") ? savedScrollRef.current[scrollKey] || 0 : 0;
+    const restore = scrollKey.startsWith("tab:") || (prevKey === "screen:notice" && scrollKey === "screen:notices") ? savedScrollRef.current[scrollKey] || 0 : 0;
     window.scrollTo(0, restore);
   }, [scrollKey]);
 
@@ -5133,6 +5061,8 @@ export default function App() {
   const [dayKey, setDayKey] = useState(() => TODAY.getTime());
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const favCount = useMemo(() => ALL_PROGRAMS.filter((p) => favorites.has(p.id)).length, [favorites, dayKey]);
+  // 내 지역: 직접 고른 지역이 먼저, 없으면 진단 때 답한 지역
+  const homeRegion = region !== "전체" && region !== "전국" ? region.split(" ")[0] : diagnosis?.region || "전체";
   // 홈 인사 문구 — 홈 화면에 들어올 때마다 새로 골라요 (아래 useEffect)
   const [greetSeed, setGreetSeed] = useState(0);
   const atHomeHub = mainTab === "home" && homeScreen === "hub" && screen.view === "home";
@@ -5403,6 +5333,7 @@ export default function App() {
     if (exitOpen) return setExitOpen(false); // 종료 창에서 한 번 더 누르면 창만 닫아요
     if (window.__subBack) return window.__subBack();
     if (screen.view === "regionPicker" && pickerStep === "district") return setPickerStep("province");
+    if (screen.view === "notice" && screen.from) return setScreen({ view: screen.from });
     if (screen.view !== "home") return setScreen({ view: "home" });
     if (homeScreen !== "hub") return setHomeScreen("hub");
     if (mainTab !== "home") return setMainTab("home");
@@ -5433,7 +5364,7 @@ export default function App() {
   useEffect(() => {
     const prev = prevView.current;
     prevView.current = screen.view;
-    const isContent = (v) => v === "detail" || v === "newsDetail";
+    const isContent = (v) => v === "detail" || v === "newsDetail" || v === "notice";
     // ① 맞춤 진단 결과
     if (screen.view === "diagnosisResult" && prev !== "diagnosisResult") prepareInter();
     if (prev === "diagnosisResult" && screen.view !== "diagnosisResult") showInterIfReady();
@@ -5887,6 +5818,25 @@ export default function App() {
     );
   }
 
+  if (screen.view === "notices") {
+    return (
+      <Shell>
+        <SectionHeader title="새 공고 소식" onBack={() => setScreen({ view: "home" })} />
+        <NoticeList notices={notices} region={homeRegion} onOpen={(id) => setScreen({ view: "notice", id, from: "notices" })} />
+      </Shell>
+    );
+  }
+
+  if (screen.view === "notice") {
+    const n = notices.items.find((x) => x.id === screen.id) || noticeFavs.favs.find((x) => x.id === screen.id);
+    return (
+      <Shell>
+        <SectionHeader title="공고 보기" onBack={() => setScreen({ view: screen.from || "home" })} right={n && <NoticeHeart active={noticeFavs.has(n.id)} onClick={() => noticeFavs.toggle(n)} />} />
+        {n ? <NoticeDetail n={n} /> : <p className="text-sm text-center py-16" style={{ color: MUTED }}>접수가 끝나 목록에서 빠진 공고예요.</p>}
+      </Shell>
+    );
+  }
+
   if (screen.view === "newsDetail") {
     const news = NEWS.find((n) => n.id === screen.id);
     return (
@@ -5908,258 +5858,59 @@ export default function App() {
       <>
       {homeScreen === "hub" ? (
         <>
-      {/* 맨 위: 앱 이름 + 즐겨찾기·MY (하단 탭 대신) */}
-      <div className="flex items-center gap-2 -mt-2 mb-3">
-        <img src={mascotLogoImg} alt="" className="w-9 h-9 object-contain -my-1" />
-        <p className="flex-1 text-[19px] font-black" style={{ color: TEXT, letterSpacing: "-0.04em" }}>
-          받아<span style={{ color: "#F07A12" }}>가게</span>
-        </p>
-        <button onClick={() => setMainTab("favorites")} aria-label="즐겨찾기" className="relative w-10 h-10 rounded-full flex items-center justify-center active:bg-[#F3F5FA]">
-          <Heart size={23} color={TEXT} strokeWidth={2} />
-          {favCount > 0 && (
-            <span className="absolute top-0.5 right-0 min-w-[17px] h-[17px] px-1 rounded-full text-[10px] font-bold text-white flex items-center justify-center tabular-nums" style={{ background: RED, boxShadow: "0 0 0 2px white" }}>
-              {favCount > 99 ? "99+" : favCount}
-            </span>
-          )}
-        </button>
-        <button onClick={() => setMainTab("my")} aria-label="MY" className="w-10 h-10 rounded-full flex items-center justify-center active:bg-[#F3F5FA]">
-          <User size={23} color={TEXT} strokeWidth={2} />
-        </button>
-      </div>
-      {/* 홈 인사 카드: 가게 캐릭터가 동전을 받아 드는 모습 + 인사 말풍선 */}
-      <div
-        className="relative overflow-hidden mb-3 flex items-center gap-1 pl-1 pr-4 py-3"
-        style={{ background: "linear-gradient(135deg, #F4F8FF 0%, #E6EFFF 100%)", borderRadius: 28, border: "1px solid #DCE6FF", boxShadow: "0 8px 20px rgba(62,114,246,0.12)" }}
-      >
-        <div className="absolute -right-10 -top-14 w-40 h-40 rounded-full" style={{ background: "rgba(62,114,246,0.06)" }} />
-        <div className="absolute rounded-full pointer-events-none" style={{ left: "2%", top: "10%", width: "36%", aspectRatio: "1 / 1", background: "radial-gradient(circle, rgba(255,214,90,0.35) 0%, rgba(255,214,90,0) 65%)" }} />
-        <img src={mascotCoinImg} alt="" draggable={false} className="relative shrink-0 pointer-events-none" style={{ width: "36%", maxWidth: 170 }} />
-        <div className="relative min-w-0">
-          <div className="inline-block px-3 py-1.5 rounded-2xl rounded-bl-md text-[13px] font-semibold break-keep" style={{ background: "white", color: TEXT, boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
-            {greeting}
-          </div>
-          <h1 className="font-black mt-2" style={{ color: "#1F3A8A", fontSize: 21, lineHeight: 1.4, letterSpacing: "-0.03em" }}>
-            받을 혜택,<br />받아<span style={{ color: "#F07A12" }}>가게!</span>
-          </h1>
-        </div>
-      </div>
-
-      {/* 맞춤 진단 CTA — 기존에 만들어둔 진단 기능으로 들어가는 입구가 없었어서 추가 */}
-      <style>{`
-        @keyframes shimmerSweep {
-          0% { transform: translateX(-120%) skewX(-18deg); opacity: 0; }
-          8% { opacity: 1; }
-          42% { transform: translateX(330%) skewX(-18deg); opacity: 1; }
-          50%, 100% { transform: translateX(330%) skewX(-18deg); opacity: 0; }
-        }
-        @keyframes dotPulse { 50% { opacity: 0.35; } }
-      `}</style>
-      <button
-        onClick={() => setScreen({ view: diagnosis ? "diagnosisResult" : "diagnosis" })}
-        className="relative overflow-hidden w-full text-left rounded-[24px] py-3.5 pl-2 pr-3.5 mb-5 flex items-center justify-between active:scale-[0.99] transition-transform"
-        style={{ background: "linear-gradient(120deg, #FFE680 0%, #FFD84A 45%, #FFC53A 100%)", boxShadow: "0 8px 20px rgba(245,180,30,0.28), inset 0 1px 0 rgba(255,255,255,0.7)" }}
-      >
-        {/* 위쪽 은은한 광택 */}
-        <div className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(120% 90% at 18% -10%, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0) 55%)" }} />
-        {/* 부드럽게 지나가는 빛 (한 번 지나가고 잠시 쉬어요) */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div
-            style={{
-              position: "absolute",
-              top: "-20%",
-              left: 0,
-              width: "34%",
-              height: "140%",
-              background: "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.12) 25%, rgba(255,255,255,0.45) 50%, rgba(255,255,255,0.12) 75%, rgba(255,255,255,0) 100%)",
-              willChange: "transform, opacity",
-              // 화면을 계속 다시 그리면 느린 폰·배터리에 부담 → 홈에 들어올 때 3번만 지나가고 멈춰요
-              // 앱이 막 켜질 때는 화면 그리기가 바쁘니 2.5초 뒤에 시작해요
-              animation: "shimmerSweep 4.5s ease-in-out 2.5s 3 both",
-            }}
-          />
-        </div>
-        <div className="relative z-10 flex items-center gap-1.5 min-w-0">
-          <img
-            src={ctaCoinImg}
-            alt=""
-            draggable={false}
-            className="w-[84px] shrink-0"
-            style={{ filter: "drop-shadow(0 4px 8px rgba(150,90,0,0.35))" }}
-          />
-          <div className="min-w-0">
-            <p className="text-[16px] font-extrabold" style={{ color: "#3E2A05" }}>
-              {diagnosis ? "내 맞춤 지원금 결과 보기" : "1분 맞춤 진단 받기"}
-            </p>
-            <p className="text-[12px] mt-1 leading-snug break-keep" style={{ color: "#5C430F" }}>
-              {diagnosis ? (
-                `${diagnosis.region}${diagnosis.industry ? ` · ${diagLabel(DIAG_INDUSTRY, diagnosis.industry).split(" (")[0]}` : ""} 기준으로 골라둔 지원금이 있어요`
-              ) : (
-                `몇 가지만 답하면 ${callName} 상황에 맞는 지원금만 보여드려요!`
-              )}
-            </p>
-          </div>
-        </div>
-        <span className="relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 ml-2" style={{ background: "rgba(255,255,255,0.92)", boxShadow: "0 3px 8px rgba(200,140,0,0.18)" }}>
-          <ChevronRight size={18} color="#D99100" strokeWidth={2.6} />
-        </span>
-      </button>
-
-      {/* 바로가기 퍼즐(벤토)형 — 뉴스·일정·계산기는 아래에 각자 칸이 있어서 여기엔 없어요
-          10칸 기준: 지원금 큰 칸(6칸×2줄) / 오른쪽 지역센터·금리(4칸씩) / 아래 서류·도움말 반반
-          색: 메인은 앱 기본색 파랑, 나머지는 같은 진하기 파스텔 + 같은 계열 테두리·그림자로 한 세트처럼 */}
       {(() => {
-        const openCount = ALL_PROGRAMS.filter((p) => !isExpired(p)).length;
-        const tile = (t, area) => (
-          <button
-            key={t.key}
-            onClick={t.onClick}
-            aria-label={`${t.label.replace("\n", " ")} 열기`}
-            className="relative overflow-hidden rounded-[22px] p-3 text-left active:scale-[0.98] transition-transform"
-            style={{ gridArea: area, background: `linear-gradient(150deg, ${t.c1} 0%, ${t.c2} 100%)`, border: `1px solid ${t.line}`, boxShadow: `0 6px 14px ${t.shadow}` }}
-          >
-            <span className="relative z-10 block font-extrabold whitespace-pre-line" style={{ color: "#1A1F2C", fontSize: 14.5, lineHeight: 1.45, letterSpacing: "-0.02em" }}>{t.label}</span>
-            <img src={t.img} alt="" draggable={false} className="absolute right-1.5 bottom-1.5 object-contain pointer-events-none" style={{ width: t.size || "52%", maxWidth: 80 }} />
-          </button>
-        );
+        const me = diagnosis ? { ...diagnosis, region: homeRegion === "전체" ? diagnosis.region : homeRegion } : null;
+        const open = ALL_PROGRAMS.filter((p) => !isExpired(p))
+          .map((p) => ({ p, r: me ? diagnoseProgram(p, me) : { eligible: homeRegion === "전체" || availableIn(p, homeRegion), score: 0 } }))
+          .filter((x) => x.r.eligible)
+          .sort((a, b) => (a.p.recurring ? 1 : 0) - (b.p.recurring ? 1 : 0) || b.r.score - a.r.score || byDeadline(a.p, b.p))
+          .map((x) => x.p);
+        const mine = noticesFor(notices.items, homeRegion);
+        const industry = me && diagLabel(DIAG_INDUSTRY, me.industry);
+        const go = {
+          search: () => { setStatusFilter("available"); setHomeScreen("list"); setTimeout(() => document.getElementById("programSearch")?.focus(), 150); },
+          list: () => { setStatusFilter("available"); setHomeScreen("list"); },
+          favorites: () => setMainTab("favorites"),
+          my: () => setMainTab("my"),
+          news: () => setMainTab("news"),
+          condition: () => setScreen({ view: "diagnosis" }),
+          diagnosis: () => setScreen({ view: diagnosis ? "diagnosisResult" : "diagnosis" }),
+          notices: () => { resetNoticeFilter(); setScreen({ view: "notices" }); },
+          calc: () => setScreen({ view: "calculator" }),
+          schedule: () => setScreen({ view: "taxSchedule" }),
+          rate: () => setScreen({ view: "exchange" }),
+          center: () => setScreen({ view: "centers" }),
+          docs: () => setScreen({ view: "documents" }),
+          faq: () => setScreen({ view: "faq" }),
+          alert: () => setScreen({ view: "alertSettings" }),
+        };
         return (
-          <div className="grid gap-2.5 mb-6" style={{ gridTemplateColumns: "repeat(10, minmax(0, 1fr))", gridTemplateRows: "92px 92px 84px", gridTemplateAreas: '"m m m m m m a a a a" "m m m m m m b b b b" "c c c c c d d d d d"' }}>
-            <button
-              onClick={() => { setStatusFilter("available"); setHomeScreen("list"); }}
-              aria-label="지원금 찾기 열기"
-              className="relative overflow-hidden rounded-[24px] p-4 text-left active:scale-[0.98] transition-transform"
-              style={{ gridArea: "m", background: "linear-gradient(150deg, #7AAEFF 0%, #4F86F7 45%, #3B6BEA 100%)", boxShadow: "0 10px 22px rgba(62,110,240,0.26), inset 0 1px 0 rgba(255,255,255,0.4)" }}
-            >
-              {/* 위쪽 은은한 광택 + 장식 원 */}
-              <div className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(120% 80% at 10% -10%, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0) 55%)" }} />
-              <div className="absolute inset-0 overflow-hidden pointer-events-none">
-                <div className="absolute -right-10 -top-12 w-40 h-40 rounded-full" style={{ background: "rgba(255,255,255,0.09)" }} />
-              </div>
-              <p className="relative z-10 text-[19px] font-black text-white" style={{ letterSpacing: "-0.03em", lineHeight: 1.42 }}>소상공인<br />지원금 찾기</p>
-              <p className="relative z-10 mt-1.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-semibold text-white whitespace-nowrap" style={{ background: "rgba(40,80,200,0.35)" }}>
-                신청 가능 <b className="text-[14px] font-extrabold tabular-nums" style={{ color: "#FFE680" }}>{openCount}</b>건
-              </p>
-              <img src={listHeroImg} alt="" draggable={false} className="absolute right-1 bottom-1 w-[42%] max-w-[104px] object-contain pointer-events-none" style={{ filter: "drop-shadow(0 8px 12px rgba(10,30,110,0.28))" }} />
-            </button>
-            {tile({ key: "center", label: "지역센터\n찾기", img: centerHeroImg, onClick: () => setScreen({ view: "centers" }), c1: "#FFF1F6", c2: "#FCDDEA", line: "#F8D0E0", shadow: "rgba(224,69,122,0.10)" }, "a")}
-            {tile({ key: "exchange", label: "금리·환율\n정보", img: heroRateImg, onClick: () => setScreen({ view: "exchange" }), c1: "#EEF9F3", c2: "#D3F0E1", line: "#C6EAD6", shadow: "rgba(44,159,107,0.10)" }, "b")}
-            {tile({ key: "docs", label: "서류 준비\n체크리스트", img: heroDocsImg, onClick: () => setScreen({ view: "documents" }), c1: "#FFF5EB", c2: "#FDE3CB", line: "#F9D6B5", shadow: "rgba(232,137,12,0.10)", size: "40%" }, "c")}
-            {tile({ key: "faq", label: "도움말 Q&A\n궁금한 점 찾기", img: heroFaqImg, onClick: () => setScreen({ view: "faq" }), c1: "#F5F1FF", c2: "#E4DAFB", line: "#D9CCF7", shadow: "rgba(122,70,214,0.10)", size: "36%" }, "d")}
-          </div>
-        );
-      })()}
-
-      {/* 다가오는 일정: 지원금 마감 / 사장님 일정 */}
-      <div className="flex items-center justify-between gap-2 mt-4 mb-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <p className="text-[16px] font-bold whitespace-nowrap" style={{ color: TEXT }}>다가오는 마감·일정</p>
-          <Clock size={15} color="#F0567A" strokeWidth={2.4} className="shrink-0" />
-        </div>
-        {/* 작은 전환 버튼 (예전엔 카드 안에 큰 전환 줄이 따로 있었어요) */}
-        <div className="flex p-0.5 rounded-full shrink-0" style={{ background: "#F1F3F8" }}>
-          {[{ key: "subsidy", label: "지원금" }, { key: "mine", label: `${shortCall} 일정` }].map((o) => (
-            <button key={o.key} onClick={() => setHomeUpcomingSaved(o.key)} className="px-3 py-1 rounded-full text-[12px] font-bold whitespace-nowrap" style={homeUpcoming === o.key ? { background: "white", color: BLUE, boxShadow: "0 1px 4px rgba(0,0,0,0.08)" } : { color: MUTED }}>
-              {o.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="rounded-[22px] mb-6 px-3.5 py-0.5 bg-white" style={{ border: "1px solid #F0F1F6", boxShadow: "0 6px 20px rgba(40,60,120,0.06)" }}>
-        {homeUpcoming === "subsidy" ? (
-          <DeadlineSoonList key={dayKey} onSelect={(id) => setScreen({ view: "detail", id })} />
-        ) : (
-          <HomeScheduleList key={dayKey} favorites={favorites} myEvents={myEvents} taxStaff={taxStaff} onOpen={() => setScreen({ view: "taxSchedule" })} onAdd={() => setScreen({ view: "taxSchedule", add: true })} />
-        )}
-        {/* 전체 화면으로 들어가는 길 (지원금 → 마감 임박 목록, 일정 → 사장님 일정 화면) */}
-        <button
-          onClick={() => (homeUpcoming === "subsidy" ? (setStatusFilter("available"), setHomeScreen("list")) : setScreen({ view: "taxSchedule" }))}
-          className="w-full py-2.5 text-[12.5px] font-bold flex items-center justify-center gap-0.5"
-          style={{ color: homeUpcoming === "subsidy" ? BLUE : MY_ACCENT, borderTop: "1px solid #F1F2F6" }}
-        >
-          <img src={mini(homeUpcoming === "subsidy" ? "coin" : "taxcal")} alt="" className="w-6 h-6 object-contain mr-1" />
-          {homeUpcoming === "subsidy" ? "지원금 마감 가까운 순으로 모두 보기" : `${shortCall === "내" ? "내" : shortCall} 일정 전체 보기 · 일정 추가`} <ChevronRight size={14} />
-        </button>
-      </div>
-
-      {/* 사장님 필수 계산기 — 다른 지원금 앱엔 없는 우리 앱만의 강점이라 크게 보여줘요.
-          아이콘은 "무엇이 있는지" 보여주는 진열용이고, 카드 어디를 눌러도 계산기 목록으로 들어가요(목록과 중복 없이 한 길로) */}
-      <button
-        onClick={() => setScreen({ view: "calculator" })}
-        aria-label="사장님 필수 계산기 열기"
-        className="w-full text-left rounded-[26px] mb-6 relative overflow-hidden active:scale-[0.99] transition-transform"
-        style={{ background: "linear-gradient(135deg, #EEF4FF 0%, #E1ECFE 55%, #C9DCFE 100%)", border: "1.5px solid #C9DAFD", boxShadow: "0 12px 26px rgba(62,110,240,0.16)" }}
-      >
-        <img src={calcArtImg} alt="" draggable={false} className="absolute right-2 top-2 pointer-events-none" style={{ height: 100, filter: "drop-shadow(0 8px 12px rgba(20,50,140,0.18))" }} />
-        <div className="relative pl-4 pr-[34%] pt-3.5 pb-2" style={{ minHeight: 96 }}>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold text-white" style={{ background: "linear-gradient(90deg, #4E86FA, #3E6EF0)", boxShadow: "0 3px 8px rgba(62,110,240,0.3)" }}>
-            ⚡ 9가지 · 무료 · 30초
-          </span>
-          <p className="text-[18px] font-black mt-1.5" style={{ color: "#1F3A8A", letterSpacing: "-0.03em", lineHeight: 1.4 }}>사장님 필수 계산기</p>
-          <p className="text-[12px] mt-0.5 break-keep" style={{ color: "#4A5578" }}>결과는 카톡으로 바로 보내요</p>
-        </div>
-        {/* 진열용 아이콘 한 줄 + 열기 버튼 */}
-        <div className="relative flex items-center gap-2 pl-3.5 pr-3 pb-3.5">
-          <div className="flex-1 min-w-0 flex items-center">
-            {CALC_TABS.map((c, i) => (
-              // 칸(26px)보다 그림(32px)이 커서 서로 겹쳐 보여요. 화면이 좁으면 칸이 줄어 더 겹치고, 오른쪽 글자를 덮지 않아요
-              <span key={c.key} className="h-8 min-w-0" style={{ flex: i === CALC_TABS.length - 1 ? "0 0 32px" : "0 1 26px" }}>
-                <img src={c.img} alt="" draggable={false} className="w-8 h-8 max-w-none object-contain" style={{ filter: "drop-shadow(0 2px 3px rgba(20,50,140,0.18))" }} />
-              </span>
+          <HomeReceipt
+            callName={callName}
+            greeting={greeting}
+            condition={[homeRegion === "전체" ? "모든 지역" : homeRegion, industry && industry.split(" (")[0]].filter(Boolean).join(" · ")}
+            diagnosed={!!diagnosis}
+            grants={open.filter((p) => !isLoan(p)).map(receiptItem)}
+            loans={open.filter(isLoan).map(receiptItem)}
+            favCount={favCount + noticeFavs.favs.length}
+            fresh={mine.filter(isFresh).length}
+            recent={mine.slice(0, 3)}
+            onGo={(k) => go[k]()}
+            onProgram={(id) => setScreen({ view: "detail", id })}
+            onNotice={(id) => setScreen({ view: "notice", id })}
+            schedule={<HomeScheduleList key={dayKey} favorites={favorites} myEvents={myEvents} taxStaff={taxStaff} onOpen={() => setScreen({ view: "taxSchedule" })} onAdd={() => setScreen({ view: "taxSchedule", add: true })} />}
+            news={[...NEWS].sort((a, b) => newsDate(b.date) - newsDate(a.date)).slice(0, 3).map((n, i) => (
+              <button key={n.id} onClick={() => setScreen({ view: "newsDetail", id: n.id })} className="w-full flex items-center gap-3 px-3.5 py-3 text-left" style={{ borderTop: i ? "1px solid #F1F2F6" : "none" }}>
+                <NewsImage news={n} className="w-[68px] h-[52px] rounded-xl shrink-0" />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[13.5px] font-bold line-clamp-2 break-keep" style={{ color: TEXT }}>{n.title}</span>
+                  <span className="block text-[11.5px] mt-0.5" style={{ color: MUTED }}>{n.source} · {n.date}</span>
+                </span>
+              </button>
             ))}
-          </div>
-          <span className="shrink-0 inline-flex items-center gap-0.5 text-[12.5px] font-bold" style={{ color: BLUE }}>
-            자세히 보기 <ChevronRight size={14} strokeWidth={2.6} />
-          </span>
-        </div>
-      </button>
-
-      {/* 오늘의 정책 소식 — 매일 바뀌는 볼거리 (뉴스 화면 바로가기 역할도 해요) */}
-      {(() => {
-        const latest = [...NEWS].sort((a, b) => newsDate(b.date) - newsDate(a.date)).slice(0, 3);
-        return (
-          <>
-            <div className="flex items-center justify-between mb-2.5">
-              <p className="text-[16px] font-bold" style={{ color: TEXT }}>오늘의 정책 소식</p>
-              <button onClick={() => setMainTab("news")} aria-label="정책 뉴스 전체 보기" className="text-[12.5px] font-semibold flex items-center" style={{ color: MUTED }}>전체 보기 <ChevronRight size={14} /></button>
-            </div>
-            <div className="rounded-[22px] mb-6 overflow-hidden" style={CARD}>
-              {latest.map((n, i) => (
-                <button key={n.id} onClick={() => setScreen({ view: "newsDetail", id: n.id })} className="w-full flex items-center gap-3 px-3.5 py-3 text-left" style={{ borderTop: i ? "1px solid #F1F2F6" : "none" }}>
-                  <NewsImage news={n} className="w-[68px] h-[52px] rounded-xl shrink-0" />
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-[13.5px] font-bold line-clamp-2 break-keep" style={{ color: TEXT }}>{n.title}</span>
-                    <span className="block text-[11.5px] mt-0.5" style={{ color: MUTED }}>{n.source} · {n.date}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </>
+          />
         );
       })()}
-
-      {/* 안내사항 */}
-      <div className="flex items-center gap-2 mb-2.5">
-        <span className="w-1 h-4 rounded-full" style={{ background: "#7298FE" }} />
-        <p className="text-[15px] font-bold" style={{ color: TEXT }}>안내사항</p>
-      </div>
-      {/* 누르면 정부 지원사업 통합 공식 사이트(기업마당)로 이동해요 */}
-      <a
-        href="https://www.bizinfo.go.kr"
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="안전하고 정확한 정보 확인 안내 — 기업마당 공식 사이트 열기"
-        className="block relative overflow-hidden rounded-[20px] active:scale-[0.99] transition-transform"
-        style={{ background: "#EEF2FE", aspectRatio: "953 / 188" }}
-      >
-        <img src={noticeImg} alt="" draggable={false} className="absolute inset-0 w-full h-full object-cover" />
-      </a>
-      <div className="flex items-start gap-2.5 px-1 mt-3.5">
-        <span className="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style={{ background: "#E5EEFE" }}>
-          <Lightbulb size={15} color="#5B7FE8" />
-        </span>
-        <p className="text-[11.5px] leading-relaxed" style={{ color: MUTED }}>
-          이 앱은 정부·지자체·공공기관의 공식 앱이 아니며, 어떤 기관도 대표하거나 대행하지 않아요. 소상공인시장진흥공단·기업마당·각 지자체 등이 공개한 정보를 모아 안내하는 민간 정보 서비스예요.
-        </p>
-      </div>
         </>
       ) : (
         <>
@@ -6193,6 +5944,7 @@ export default function App() {
         <div className="flex-1 min-w-0 flex items-center gap-2 px-3.5 py-3 rounded-2xl" style={{ background: INPUT_BG }}>
           <Search size={18} color="#8A91A3" />
           <input
+            id="programSearch"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="이름·대상·분야로 검색"
@@ -6317,7 +6069,15 @@ export default function App() {
               </div>
             </div>
           )}
-          {favCount === 0 ? (
+          {noticeFavs.favs.length > 0 && (
+            <>
+              <p className="text-[15px] font-bold mb-2" style={{ color: TEXT }}>관심 공고 {noticeFavs.favs.length}건</p>
+              <div className="rounded-[22px] px-3.5 mb-5" style={CARD}>
+                {noticeFavs.favs.map((n, i) => <NoticeRow key={n.id} n={n} first={i === 0} onClick={() => setScreen({ view: "notice", id: n.id })} />)}
+              </div>
+            </>
+          )}
+          {favCount === 0 ? noticeFavs.favs.length > 0 ? null : (
             <div className="rounded-[22px] px-5 py-8 text-center" style={CARD}>
               <img src={mascotEmptyImg} alt="" draggable={false} className="w-[124px] h-[124px] mx-auto mb-2 object-contain" />
               <p className="text-[15px] font-bold" style={{ color: TEXT }}>아직 저장한 지원금이 없어요</p>
