@@ -121,6 +121,8 @@ import newsLaborImg from "./assets/news/labor.webp";
 import { BLUE, BLUE_SOFT, TEXT, MUTED, BORDER, GREEN, GREEN_SOFT, RED, RED_SOFT, GOLD, GOLD_SOFT, CARD, CHIP_ON, CHIP_OFF, INPUT_BG, BTN_PRIMARY } from "./tokens.js";
 import HomeReceipt from "./HomeReceipt.jsx";
 import { NoticeList, NoticeRow, NoticeDetail, NoticeHeart, resetNoticeFilter, showFreshNotices, NOTICE_FIELDS } from "./NoticeScreens.jsx";
+import FeedbackScreen from "./FeedbackScreen.jsx";
+import { newReplyCheck, unseenReplies } from "./feedback.js";
 import { useNotices, useNoticeFavs, noticesFor, isFresh, refreshNoticesNow } from "./notices.js";
 const NEWS_CATEGORIES = ["전체", "정책자금", "고정비", "인건비", "지역·상권", "세제·제도", "디지털"];
 const NEWS_CATEGORY_STYLE = {
@@ -5404,6 +5406,18 @@ export default function App() {
   useEffect(() => {
     recordAppOpen();
   }, []);
+  // 문의 답변: 앱을 켜거나 다시 열 때 확인하고(한 시간에 한 번), 새 답변은 홈에서 한 번만 알려요
+  const [replyNotice, setReplyNotice] = useState(false);
+  useEffect(() => {
+    const check = () => document.visibilityState === "visible" && newReplyCheck().then((has) => has && setReplyNotice(true));
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, []);
+  const openFeedback = () => {
+    setReplyNotice(false);
+    setScreen({ view: "feedback" });
+  };
   // 하단 탭이 없는 화면에만 광고 배너 (키보드가 올라와 있을 때는 숨겨요)
   // 전면 광고 시점: 결과·내용을 본 화면에 들어오면 미리 불러두고, 그 화면에서 나갈 때 보여줘요
   const prevView = useRef(screen.view);
@@ -5830,6 +5844,15 @@ export default function App() {
     );
   }
 
+  if (screen.view === "feedback") {
+    return (
+      <Shell>
+        <HeroHeader icon={Bell} color="#3D63DD" image={heroFaqImg} title="문의·제안" subtitle="하나하나 읽고 앱을 고쳐요" headline="불편한 점을 들려주세요!" onBack={() => setScreen({ view: "home" })} />
+        <FeedbackScreen />
+      </Shell>
+    );
+  }
+
   if (screen.view === "privacy") {
     return (
       <Shell>
@@ -5938,6 +5961,20 @@ export default function App() {
 
   return (
     <Shell>
+      {replyNotice && (
+        <div className="fixed inset-x-0 z-40 px-5 flex justify-center pointer-events-none" style={{ top: "calc(var(--sat) + 10px)" }}>
+          <div role="status" className="pointer-events-auto w-full max-w-md rounded-[22px] pl-3.5 pr-2 py-2.5 flex items-center gap-2.5" style={{ ...CARD, boxShadow: "0 10px 28px rgba(31,36,48,0.22)" }}>
+            <img src={mini("handpen")} alt="" className="w-9 h-9 shrink-0 object-contain" />
+            <button onClick={openFeedback} className="flex-1 min-w-0 text-left">
+              <span className="block text-[14px] font-bold break-keep" style={{ color: TEXT }}>문의하신 글에 답변이 왔어요</span>
+              <span className="block text-[12px] font-semibold" style={{ color: BLUE }}>눌러서 답변 보기</span>
+            </button>
+            <button onClick={() => setReplyNotice(false)} className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center" aria-label="답변 안내 닫기">
+              <X size={18} color={MUTED} />
+            </button>
+          </div>
+        </div>
+      )}
       {mainTab === "home" && (
       <>
       {homeScreen === "hub" ? (
@@ -6406,6 +6443,19 @@ export default function App() {
             <Share2 size={17} color="#C98A0B" className="shrink-0" />
           </button>
 
+          <button onClick={openFeedback} className="w-full text-left rounded-[22px] px-4 py-3.5 mb-5 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform" style={CARD}>
+            <div className="flex items-center gap-3 min-w-0">
+              <img src={mini("handpen")} alt="" className="w-11 h-11 shrink-0 object-contain" />
+              <div className="min-w-0">
+                <p className="text-[14.5px] font-bold" style={{ color: TEXT }}>문의·제안</p>
+                <p className={`text-[12px] break-keep ${unseenReplies() ? "font-bold" : ""}`} style={{ color: unseenReplies() ? BLUE : MUTED }}>
+                  {unseenReplies() ? "새 답변이 왔어요 · 눌러서 보기" : "불편한 점·바라는 점·틀린 정보 알려주기"}
+                </p>
+              </div>
+            </div>
+            <ChevronRight size={16} color="#C3C8D4" className="shrink-0" />
+          </button>
+
           <p className="text-[13px] font-bold mb-2.5 px-1 mt-4" style={{ color: TEXT }}>약관·정보</p>
           <div className="rounded-[22px] overflow-hidden mb-3" style={CARD}>
             {[
@@ -6460,12 +6510,12 @@ export default function App() {
 // 웹 버전(public/privacy.html)과 내용·이메일·시행일을 맞춰 둘 것
 function PrivacyPolicyScreen({ onBack }) {
   const CONTACT_EMAIL = "heatpipe777@gmail.com";
-  const EFFECTIVE_DATE = "2026-10-21";
+  const EFFECTIVE_DATE = "2026-12-18";
   const sections = [
     {
       title: "1. 수집하는 개인정보 항목",
       body:
-        "이 앱은 회원가입·로그인 기능이 없어요. 이름, 전화번호, 이메일 등 개인을 식별할 수 있는 정보를 서버로 전송받거나 저장하지 않아요.",
+        "이 앱은 회원가입·로그인 기능이 없고, 이름·전화번호·이메일을 요구하지 않아요.\n\n다만 「문의·제안」에서 글을 직접 써서 보내면 문의 종류와 내용, 앱 버전, 언어, 안드로이드 버전, 휴대폰 모델이 함께 전송돼요. 문의 답변과 앱 개선에만 쓰고, Google Firebase(Firestore, 서울)에 최대 2년 동안 보관한 뒤 지워요. 글에 이름·전화번호 같은 개인정보는 적지 말아 주세요.",
     },
     {
       title: "2. 기기에 저장되는 정보",
@@ -6484,12 +6534,12 @@ function PrivacyPolicyScreen({ onBack }) {
     },
     {
       title: "5. 개인정보의 제3자 제공",
-      body: "이 앱은 개인정보를 수집하지 않으므로, 제3자에게 제공하거나 판매하지 않아요. 광고를 위해 Google이 직접 수집하는 정보에는 Google의 개인정보처리방침이 적용돼요.",
+      body: "이용자의 정보를 제3자에게 제공하거나 판매하지 않아요. 문의 내용은 Google의 클라우드(Firebase)에 맡겨 보관해요. 광고를 위해 Google이 직접 수집하는 정보에는 Google의 개인정보처리방침이 적용돼요.",
     },
     {
       title: "6. 이용자의 권리",
       body:
-        "기기에 저장된 즐겨찾기·설정 정보는 앱 내 초기화 기능이나 브라우저 설정에서 언제든지 직접 삭제할 수 있어요.",
+        "기기에 저장된 즐겨찾기·설정 정보는 앱 내 초기화 기능이나 브라우저 설정에서 언제든지 직접 삭제할 수 있어요. 보낸 문의를 지우고 싶으면 「문의·제안」이나 아래 이메일로 보낸 날짜와 내용을 알려 주세요.",
     },
     {
       title: "7. 문의처",
