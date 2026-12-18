@@ -51,7 +51,7 @@ const PREFS = {
 };
 
 let { ws, ev } = await connect();
-await ev(`localStorage.setItem("prefs", ${JSON.stringify(JSON.stringify(PREFS))}); localStorage.setItem("homeUpcoming","subsidy"); location.reload(); true`);
+await ev(`localStorage.setItem("prefs", ${JSON.stringify(JSON.stringify(PREFS))}); localStorage.setItem("homeUpcoming","subsidy"); localStorage.setItem("interAd", JSON.stringify({ last: Date.now() })); location.reload(); true`);
 ws.close();
 await sleep(5000);
 ({ ws, ev } = await connect());
@@ -85,6 +85,8 @@ const shot = async (name) => {
   // 스토어 캡처엔 광고 숨김 (하단 배너는 앱 위에 따로 그려지는 네이티브 화면)
   await ev("(window.Capacitor?.Plugins?.AdMob?.removeBanner?.()||Promise.resolve()).then(()=>true,()=>true)");
   await sleep(600);
+  // 전면 광고가 덮고 있으면 잘못된 캡처 → 바로 멈춤
+  if (/topResumedActivity.*AdActivity/.test(String(adb("shell dumpsys activity activities")))) throw new Error("전면 광고가 화면을 덮음: " + name);
   fs.writeFileSync(`${OUT}/${name}.png`, adb("exec-out screencap -p"));
   console.log("찍음", name);
 };
