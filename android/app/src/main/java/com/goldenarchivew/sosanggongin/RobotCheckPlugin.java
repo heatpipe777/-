@@ -32,6 +32,8 @@ public class RobotCheckPlugin extends Plugin {
                 || Build.PRODUCT.contains("sdk") || Build.PRODUCT.contains("emulator")
                 || Build.MODEL.contains("Emulator") || Build.MODEL.contains("Android SDK built for");
         } catch (Exception e) { emu = true; /* 못 읽으면 안전하게 테스트 번호 */ }
+        // 개발판(디버그)은 실제 폰에서도 테스트 번호 — 시험하다 내 광고를 부르는 일이 없게 (스토어에 올리는 출시판은 해당 없음)
+        if ((getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) emu = true;
         JSObject r = new JSObject(); r.put("emulator", emu); call.resolve(r);
     }
 }

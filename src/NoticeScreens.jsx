@@ -1,5 +1,5 @@
 // 새 공고 소식(목록)·공고 상세 — 글은 기업마당 원문 그대로, 거르기·정렬만 해요
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Search, X, ChevronDown, ChevronRight, ExternalLink, Heart } from "lucide-react";
 import { BLUE, BLUE_SOFT, TEXT, MUTED, GREEN, GREEN_SOFT, RED, RED_SOFT, CARD, CHIP_ON, CHIP_OFF, INPUT_BG, BTN_PRIMARY } from "./tokens.js";
 import { noticesFor, isFresh, isSoon, daysTo, deadlineText } from "./notices.js";
@@ -74,8 +74,35 @@ export const resetNoticeFilter = () => {
   memo = null;
 };
 
+// 지역 고르기 창 — 휴대폰 기본 선택 창은 다크 모드에서 까맣게 떠서 앱 모양으로 직접 만들어요 (뒤로가기 = 창만 닫기)
+function RegionSheet({ value, onPick, onClose }) {
+  useEffect(() => {
+    window.__subBack = onClose;
+    return () => {
+      window.__subBack = null;
+    };
+  }, []);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-5" style={{ background: "rgba(20,26,45,0.45)" }} onClick={onClose}>
+      <div role="dialog" aria-label="공고 지역 고르기" className="w-full max-w-sm rounded-[26px] bg-white p-4 overflow-y-auto" style={{ maxHeight: "76vh" }} onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center mb-3">
+          <p className="flex-1 text-[16px] font-extrabold" style={{ color: TEXT }}>어느 지역 공고를 볼까요?</p>
+          <button onClick={onClose} aria-label="닫기" className="w-9 h-9 -mr-1 rounded-full flex items-center justify-center"><X size={18} color={MUTED} /></button>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {["전체", ...CONTENT_RULES.regions.filter((r) => r !== "전국")].map((r) => (
+            <button key={r} onClick={() => onPick(r)} className="py-2.5 rounded-2xl text-[14px] font-bold" style={r === value ? CHIP_ON : { background: INPUT_BG, color: TEXT }}>{r}</button>
+          ))}
+        </div>
+        <p className="text-[12px] mt-3 text-center break-keep" style={{ color: MUTED }}>지역을 골라도 전국 공고는 함께 보여드려요</p>
+      </div>
+    </div>
+  );
+}
+
 export function NoticeList({ notices, region: homeRegion, onOpen }) {
   const [f, setF] = useState(() => memo || { region: homeRegion, field: "전체", mode: "all", query: "", limit: PAGE });
+  const [pick, setPick] = useState(false);
   const set = (patch) => {
     memo = { ...f, limit: PAGE, ...patch };
     setF(memo);
@@ -121,7 +148,7 @@ export function NoticeList({ notices, region: homeRegion, onOpen }) {
             style={{ background: t.bg, border: `1.5px solid ${f.mode === t.key ? t.color : "transparent"}` }}
           >
             <span className="block text-[12px] font-bold whitespace-nowrap" style={{ color: "#5E6577" }}>{t.label}</span>
-            <span className="flex flex-wrap items-center justify-between gap-x-1 overflow-hidden" style={{ height: "1.9em", fontSize: 20 }}>
+            <span className="flex flex-wrap items-center justify-between content-start gap-x-1 gap-y-4 overflow-hidden" style={{ height: "1.5em", fontSize: 20 }}>
               <span className="text-[20px] font-black leading-snug tabular-nums whitespace-nowrap shrink-0" style={{ color: t.color }}>{t.n}<span className="text-[12px] font-bold">건</span></span>
               {/* 좁은 화면·큰 글씨라 자리가 없으면 다음 줄로 밀려 안 보여요 (숫자가 먼저) */}
               <img src={t.img} alt="" className="w-7 h-7 shrink-0 object-contain" />
@@ -135,13 +162,11 @@ export function NoticeList({ notices, region: homeRegion, onOpen }) {
           <input value={f.query} onChange={(e) => set({ query: e.target.value })} placeholder="공고 이름·기관으로 검색" className="flex-1 min-w-0 outline-none text-sm bg-transparent" style={{ color: TEXT }} />
           {f.query && <button onClick={() => set({ query: "" })} aria-label="검색어 지우기"><X size={14} color={MUTED} /></button>}
         </div>
-        <label className="relative flex items-center gap-1 px-3 py-3 rounded-2xl shrink-0" style={{ background: INPUT_BG }}>
+        <button onClick={() => setPick(true)} aria-label="공고 지역 고르기" className="flex items-center gap-1 px-3 py-3 rounded-2xl shrink-0" style={{ background: INPUT_BG }}>
           <span className="text-[13px] font-semibold" style={{ color: TEXT }}>{f.region}</span>
           <ChevronDown size={14} color={MUTED} />
-          <select aria-label="공고 지역 고르기" value={f.region} onChange={(e) => set({ region: e.target.value, field: "전체" })} className="absolute inset-0 w-full h-full opacity-0">
-            {["전체", ...CONTENT_RULES.regions.filter((r) => r !== "전국")].map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
-        </label>
+        </button>
+        {pick && <RegionSheet value={f.region} onClose={() => setPick(false)} onPick={(region) => { setPick(false); set({ region, field: "전체" }); }} />}
       </div>
       <div className="flex gap-1.5 overflow-x-auto pt-1 pb-3 -mt-1 mb-1 -mx-5 px-5">
         {[["전체", found.length], ...fields].map(([k, c]) => (

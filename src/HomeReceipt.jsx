@@ -25,10 +25,10 @@ const TOOLS = [
   { key: "alert", label: "알림 설정", aria: "알림 설정 열기", img: alertImg },
 ];
 
-// 차양: 파랑·흰 줄 한 쌍(64px)을 가운데부터 반복 → 화면 폭이 달라도 좌우가 똑같이 잘려요
+// 차양: 파랑·흰 줄 한 쌍(약 64px)이 화면 폭에 딱 떨어지게 폭을 조금씩 맞춰 반복해요(round) → 어떤 폰이든 양끝이 똑같아요
 const svgUrl = (s) => `url("data:image/svg+xml,${encodeURIComponent(s)}")`;
 const AWNING = svgUrl(
-  `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="62"><path d="M16 0h32v44a16 16 0 0 1-32 0z" fill="#3F6FF0"/><path d="M0 0h16v44a16 16 0 0 1-16 16zM48 0h16v60a16 16 0 0 1-16-16z" fill="#fff"/></svg>`
+  `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="62" viewBox="0 0 64 62" preserveAspectRatio="none"><path d="M16 0h32v44a16 16 0 0 1-32 0z" fill="#fff"/><path d="M0 0h16v44a16 16 0 0 1-16 16zM48 0h16v60a16 16 0 0 1-16-16z" fill="#3F6FF0"/></svg>`
 );
 const ZIGZAG = svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="10"><path d="M0 0h16v1l-8 9-8-9z" fill="#fff"/></svg>`);
 const FULL = { marginInline: "calc(50% - 50vw)" }; // 태블릿에서도 화면 끝까지
@@ -124,7 +124,7 @@ export default function HomeReceipt({ callName, greeting, condition, diagnosed, 
       </div>
 
       <div className="-mb-10" style={{ ...FULL, background: "linear-gradient(180deg, #CFE0FF 0px, #E6EFFF 260px, #F5F6FA 620px)" }}>
-        <div style={{ height: 62, background: `${AWNING} center top / 64px 62px repeat-x` }}>
+        <div style={{ height: 62, background: `${AWNING} left top / 64px 62px round no-repeat` }}>
           <div className="h-5" style={{ background: "linear-gradient(180deg, rgba(27,63,176,0.26), rgba(27,63,176,0))" }} />
         </div>
         <div className="w-full max-w-md md:max-w-xl mx-auto px-5 pb-10">
