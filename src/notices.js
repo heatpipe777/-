@@ -59,6 +59,12 @@ async function load() {
 }
 const refresh = () => (loading ||= load().catch(() => {}).finally(() => (loading = null)));
 
+// 알림을 눌러 들어왔을 때: 6시간을 기다리지 않고 바로 다시 받아요 (알림에 나온 공고가 목록에 꼭 있게)
+export const refreshNoticesNow = () => {
+  write(CHECK_KEY, 0);
+  return (loading || Promise.resolve()).then(refresh);
+};
+
 const midnight = (s) => {
   const [y, m, d] = s.split("-").map(Number);
   return new Date(y, m - 1, d);

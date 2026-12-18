@@ -120,8 +120,8 @@ import newsLaborImg from "./assets/news/labor.webp";
 
 import { BLUE, BLUE_SOFT, TEXT, MUTED, BORDER, GREEN, GREEN_SOFT, RED, RED_SOFT, GOLD, GOLD_SOFT, CARD, CHIP_ON, CHIP_OFF, INPUT_BG, BTN_PRIMARY } from "./tokens.js";
 import HomeReceipt from "./HomeReceipt.jsx";
-import { NoticeList, NoticeRow, NoticeDetail, NoticeHeart, resetNoticeFilter } from "./NoticeScreens.jsx";
-import { useNotices, useNoticeFavs, noticesFor, isFresh } from "./notices.js";
+import { NoticeList, NoticeRow, NoticeDetail, NoticeHeart, resetNoticeFilter, showFreshNotices, NOTICE_FIELDS } from "./NoticeScreens.jsx";
+import { useNotices, useNoticeFavs, noticesFor, isFresh, refreshNoticesNow } from "./notices.js";
 const NEWS_CATEGORIES = ["전체", "정책자금", "고정비", "인건비", "지역·상권", "세제·제도", "디지털"];
 const NEWS_CATEGORY_STYLE = {
   정책자금: { bg: BLUE_SOFT, color: BLUE },
@@ -722,6 +722,8 @@ function deadlineAlertText(name, days, what) {
   if (days === 0) return { title: `오늘 마감 · ${name}`, body: `오늘이 ${what} 마지막 날이에요. 놓치지 마세요!` };
   return { title: `마감 D-${days} · ${name}`, body: `${what}까지 ${days}일 남았어요. 눌러서 확인하세요.` };
 }
+// 새 공고 알림: 앱이 꺼져 있어도 휴대폰이 하루 한 번 공고 파일을 확인해요 (android NoticeAlertWorker)
+const NoticeAlert = registerPlugin("NoticeAlert");
 // 알림 방식 — 소리·진동·화면 위 팝업·방해금지 시간·알림 안 받는 요일(가게 쉬는 날 등, 하루 앞당겨 보냄)
 // (잠금화면 내용 숨기기는 안드로이드가 앱에서 못 바꾸게 해서, 휴대폰 설정 안내만 해요)
 const ALERT_STYLE_DEFAULT = { sound: true, vibe: true, popup: true, quiet: false, quietStart: 22, quietEnd: 8, restDays: [] };
@@ -757,8 +759,8 @@ async function ensureAlertChannel(st) {
   const parts = [st.sound ? "소리" : "무음", st.vibe ? "진동" : "진동 없음", st.popup ? "팝업" : "알림창만"];
   await LocalNotifications.createChannel({
     id,
-    name: "마감·일정 알림",
-    description: `지원금 마감·세금 신고일·금리 발표일 알림 (${parts.join(" · ")})`,
+    name: "마감·새 공고·일정 알림",
+    description: `지원금 마감·새 공고·세금 신고일·금리 발표일 알림 (${parts.join(" · ")})`,
     importance: st.popup ? 4 : 3,
     // 소리 끔 = 무음 파일(res/raw/silence.wav)을 소리로 지정 (지정하지 않으면 기본 알림음이 나요)
     ...(st.sound ? {} : { sound: "silence.wav" }),
@@ -2622,7 +2624,7 @@ const FAQ_DATA = [
   { category: "세금", q: "세금 신고 날짜를 놓치면 어떻게 돼요?", a: "가산세가 붙어요. 늦었더라도 빨리 신고할수록 가산세가 줄어드니 바로 홈택스에서 '기한 후 신고'를 하세요. 국세청 상담센터(국번 없이 126)에서 도움을 받을 수 있어요." },
   { category: "앱 이용", q: "지원금 정보는 얼마나 자주 바뀌어요?", a: "공식 공고를 확인해서 주기적으로 업데이트해요. 지원사업은 예산 상황에 따라 자주 바뀌니, 신청 전에는 반드시 공식 사이트에서 최종 확인하세요. 접수가 끝난 지원금은 '접수마감' 탭에 따로 모아둬요." },
   { category: "앱 이용", q: "내 지역은 어떻게 바꾸나요?", a: "홈 오른쪽 위 MY(사람 모양) > '내 지역'을 누르면 시·도와 시·군·구를 고를 수 있어요. 한 번 정하면 지원금 목록이 내 지역 기준으로 열리고, 전국 지원금도 함께 보여요." },
-  { category: "앱 이용", q: "어떤 알림을 받을 수 있나요?", a: "홈 오른쪽 위 MY(사람 모양) > 알림 설정에서 ① 지원금 마감 알림(즐겨찾기에서 🔔 켠 지원금) ② 세금 신고·납부일 알림 ③ 금리 발표일 알림을 켤 수 있어요. 사장님 일정에 넣은 월급날·생일·기념일·제사 같은 내 일정도 알려드려요. 마감 며칠 전부터 알릴지, 알림 시각, 소리·진동, 방해금지 시간, 알림 안 받는 요일(가게 쉬는 날)도 고를 수 있어요. 상시접수 지원금은 마감일이 없어서 알림 대상이 아니에요." },
+  { category: "앱 이용", q: "어떤 알림을 받을 수 있나요?", a: "홈 오른쪽 위 MY(사람 모양) > 알림 설정에서 ① 새 공고 알림(내 지역·전국에 새로 올라온 공고를 하루 한 번) ② 지원금 마감 알림(즐겨찾기에서 🔔 켠 지원금) ③ 세금 신고·납부일 알림 ④ 금리 발표일 알림을 켤 수 있어요. 사장님 일정에 넣은 월급날·생일·기념일·제사 같은 내 일정도 알려드려요. 마감 며칠 전부터 알릴지, 알림 시각, 소리·진동, 방해금지 시간, 알림 안 받는 요일(가게 쉬는 날)도 고를 수 있어요. 상시접수 지원금은 마감일이 없어서 알림 대상이 아니에요." },
   { category: "앱 이용", q: "생일·기념일·제사도 등록할 수 있나요?", a: "네. 사장님 일정 > 내 일정 추가에서 생일·기념일·제사·기일을 고르면 매년 반복으로 등록돼요. 음력도 고를 수 있어서 음력 생일이나 제사도 해마다 양력 날짜를 자동으로 계산해 미리 알려드려요. 병원 예약·모임 같은 한 번뿐인 일정도 넣을 수 있어요." },
   { category: "앱 이용", q: "즐겨찾기는 어디에 저장되나요?", a: "이 휴대폰에만 저장돼요. 앱을 지우거나 휴대폰을 바꾸면 사라지니, 중요한 지원금은 '공유하기'로 나에게 보내두시면 안전해요." },
   { category: "앱 이용", q: "다른 사장님께 지원금을 알려주고 싶어요", a: "지원금 상세 화면에서 '다른 사장님께 공유하기'를 누르면 카카오톡·문자 등으로 지원금 정보를 보낼 수 있어요." },
@@ -5007,6 +5009,9 @@ export default function App() {
   const [notifyEnabled, setNotifyEnabled] = useState(false);
   const [rateAlertOn, setRateAlertOn] = useState(false); // 한국은행 기준금리 발표일 알림
   const [taxAlertOn, setTaxAlertOn] = useState(false); // 세금 신고·납부일 알림
+  const [noticeAlertOn, setNoticeAlertOn] = useState(false); // 새 공고 알림
+  const [noticeFields, setNoticeFields] = useState([]); // 새 공고 알림을 받을 분야 (비어 있으면 전체)
+  const [noticeRefreshing, setNoticeRefreshing] = useState(false);
   const [taxStaff, setTaxStaff] = useState(false); // 직원 관련 세금(원천세·4대보험)도 알릴지
   const [alertPlan, setAlertPlan] = useState("normal"); // 마감 며칠 전부터 알릴지
   const [alertHour, setAlertHour] = useState(9); // 몇 시에 알릴지
@@ -5097,6 +5102,8 @@ export default function App() {
           if (typeof data.notifyEnabled === "boolean") setNotifyEnabled(data.notifyEnabled);
           if (typeof data.rateAlertOn === "boolean") setRateAlertOn(data.rateAlertOn);
           if (typeof data.taxAlertOn === "boolean") setTaxAlertOn(data.taxAlertOn);
+          if (typeof data.noticeAlertOn === "boolean") setNoticeAlertOn(data.noticeAlertOn);
+          if (Array.isArray(data.noticeFields)) setNoticeFields(data.noticeFields.filter((k) => NOTICE_FIELDS.includes(k)));
           if (typeof data.taxStaff === "boolean") setTaxStaff(data.taxStaff);
           if (ALERT_PLANS[data.alertPlan]) setAlertPlan(data.alertPlan);
           if (ALERT_HOURS.some((x) => x.h === data.alertHour)) setAlertHour(data.alertHour);
@@ -5128,6 +5135,8 @@ export default function App() {
             notifyEnabled,
             rateAlertOn,
             taxAlertOn,
+            noticeAlertOn,
+            noticeFields,
             taxStaff,
             alertPlan,
             alertHour,
@@ -5144,7 +5153,7 @@ export default function App() {
         // 저장 실패해도 앱 사용에는 지장 없도록 조용히 넘어가요
       }
     })();
-  }, [favorites, notifyIds, notifyEnabled, rateAlertOn, taxAlertOn, taxStaff, alertPlan, alertHour, alertStyle, myEvents, nickname, onboardDone, region, diagnosis, prefsLoaded]);
+  }, [favorites, notifyIds, notifyEnabled, rateAlertOn, taxAlertOn, noticeAlertOn, noticeFields, taxStaff, alertPlan, alertHour, alertStyle, myEvents, nickname, onboardDone, region, diagnosis, prefsLoaded]);
 
   // 실제 휴대폰 알림 예약: 설정이 바뀔 때마다 기존 예약을 모두 지우고 다시 예약해요
   useEffect(() => {
@@ -5189,6 +5198,41 @@ export default function App() {
       }
     })();
   }, [notifyEnabled, rateAlertOn, taxAlertOn, taxStaff, alertPlan, alertHour, alertStyle, myEvents, callName, notifyIds, favorites, prefsLoaded, dayKey]);
+
+  // 새 공고 알림: 설정을 휴대폰에 넘겨두면 앱이 꺼져 있어도 하루 한 번 확인해요
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || !prefsLoaded || (noticeAlertOn && !notices.ready)) return;
+    (async () => {
+      try {
+        if (!noticeAlertOn) return await NoticeAlert.configure({});
+        const { sound, vibe, popup, quiet, quietStart, quietEnd, restDays } = alertStyle;
+        // 방해금지 시간이면 다른 알림과 같은 규칙으로 시각을 옮겨요
+        const hour = !quiet ? alertHour : alertHour >= quietStart ? quietStart - 1 : Math.max(alertHour, quietEnd);
+        const channelId = await ensureAlertChannel(alertStyle);
+        await NoticeAlert.configure({
+          config: { region: homeRegion, fields: noticeFields, hour, quiet, quietStart, quietEnd, restDays, sound, vibe, popup, channelId, color: parseInt("FF" + BLUE.slice(1), 16) | 0 },
+          known: notices.items.map((n) => n.id),
+        });
+      } catch (e) {
+        // 예약에 실패해도 앱 사용에는 지장 없고, 다음에 앱을 열 때 다시 예약해요
+      }
+    })();
+  }, [prefsLoaded, notices.ready, noticeAlertOn, noticeFields, homeRegion, alertHour, alertStyle]);
+  // 새 공고 알림을 누르면: 한 건이면 그 공고, 여러 건이면 새 공고 목록
+  const homeRegionRef = useRef(homeRegion);
+  homeRegionRef.current = homeRegion;
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || !prefsLoaded) return;
+    const handle = NoticeAlert.addListener("noticeOpen", ({ id }) => {
+      setNoticeRefreshing(true);
+      refreshNoticesNow().finally(() => setNoticeRefreshing(false));
+      showFreshNotices(homeRegionRef.current);
+      setScreen(id ? { view: "notice", id, from: "notices" } : { view: "notices", at: Date.now() });
+    });
+    return () => {
+      handle.then((h) => h.remove());
+    };
+  }, [prefsLoaded]);
 
   // 알림을 누르면 해당 지원금 상세 화면으로 바로 이동해요
   useEffect(() => {
@@ -5253,6 +5297,9 @@ export default function App() {
   };
   const toggleRateAlert = makeToggle(rateAlertOn, setRateAlertOn);
   const toggleTaxAlert = makeToggle(taxAlertOn, setTaxAlertOn);
+  const toggleNoticeAlert = makeToggle(noticeAlertOn, setNoticeAlertOn);
+  const noticeWhere = homeRegion === "전체" ? "모든 지역" : `${homeRegion}·전국`;
+  const alertHourLabel = ALERT_HOURS.find((x) => x.h === alertHour).label;
   const saveEvent = async (ev) => {
     if (ev.alert && !(await ensureNotifyPermission())) ev = { ...ev, alert: false };
     setMyEvents((prev) => (prev.some((x) => x.id === ev.id) ? prev.map((x) => (x.id === ev.id ? ev : x)) : [...prev, ev]));
@@ -5548,9 +5595,10 @@ export default function App() {
   if (screen.view === "alertSettings") {
     return (
       <Shell>
-        <HeroHeader icon={Bell} color="#F2B705" image={heroAlertImg} title="알림 설정" subtitle="마감일·세금 신고일·금리 발표일" headline="미리 알려드려요!" onBack={() => setScreen({ view: "home" })} />
+        <HeroHeader icon={Bell} color="#F2B705" image={heroAlertImg} title="알림 설정" subtitle="새 공고·마감일·세금 신고일" headline="미리 알려드려요!" onBack={() => setScreen({ view: "home" })} />
         <div className="rounded-[20px] overflow-hidden" style={CARD}>
           {[
+            { key: "notice", img: "speaker", title: "새 공고 알림", sub: `${noticeWhere} 공고, 하루 한 번`, on: noticeAlertOn, toggle: toggleNoticeAlert },
             { key: "deadline", img: "bell", icon: Bell, color: "#E8A800", bg: "#FFF6D1", title: "지원금 마감 알림", sub: "즐겨찾기에서 🔔 켠 지원금", on: notifyEnabled, toggle: toggleNotifyEnabled },
             { key: "tax", img: "taxcal", icon: CalendarCheck, color: "#2C9F6B", bg: "#E7F7EF", title: "세금 신고·납부일 알림", sub: "부가세·종합소득세 등", on: taxAlertOn, toggle: toggleTaxAlert },
             { key: "rate", img: "bank", icon: Landmark, color: BLUE, bg: BLUE_SOFT, title: "금리 발표일 알림", sub: "한국은행 기준금리 발표 당일", on: rateAlertOn, toggle: toggleRateAlert },
@@ -5566,6 +5614,31 @@ export default function App() {
                 </div>
                 <Switch checked={r.on} onChange={r.toggle} />
               </div>
+              {r.key === "notice" && noticeAlertOn && (
+                <div className="px-4 pb-3.5 -mt-0.5">
+                  <p className="text-[12px] font-bold mb-2" style={{ color: TEXT }}>어떤 분야를 알려드릴까요?</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {["전체", ...NOTICE_FIELDS].map((k) => {
+                      const on = k === "전체" ? !noticeFields.length : noticeFields.includes(k);
+                      return (
+                        <button
+                          key={k}
+                          aria-pressed={on}
+                          onClick={() => {
+                            const next = k === "전체" ? [] : on ? noticeFields.filter((x) => x !== k) : [...noticeFields, k];
+                            setNoticeFields(next.length === NOTICE_FIELDS.length ? [] : next);
+                          }}
+                          className="px-3.5 py-2 rounded-full text-[12.5px] font-semibold"
+                          style={on ? CHIP_ON : CHIP_OFF}
+                        >
+                          {k}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11.5px] mt-2 leading-relaxed break-keep" style={{ color: MUTED }}>하루 한 번, 새로 올라온 공고가 있을 때만 모아서 보내요. 지역은 홈에서 고른 내 조건을 따라요.</p>
+                </div>
+              )}
               {r.key === "tax" && taxAlertOn && (
                 <button onClick={() => setTaxStaff(!taxStaff)} className="flex items-center gap-2 px-4 pb-3.5 -mt-1 ml-[52px] text-left">
                   <span className="w-[18px] h-[18px] rounded-md flex items-center justify-center shrink-0" style={taxStaff ? { background: GREEN } : { border: "1.5px solid #C9CEDA" }}>
@@ -5578,11 +5651,13 @@ export default function App() {
           ))}
         </div>
 
-        {(notifyEnabled || taxAlertOn) && (
+        {(notifyEnabled || taxAlertOn || noticeAlertOn) && (
           <div className="rounded-[20px] p-4 mt-2.5" style={CARD}>
+            {(notifyEnabled || taxAlertOn) && (<>
             <p className="text-[13px] font-bold mb-2" style={{ color: TEXT }}>마감 며칠 전부터 알릴까요?</p>
             <CalcModeSwitch value={alertPlan} onChange={setAlertPlan} options={Object.entries(ALERT_PLANS).map(([key, v]) => ({ key, label: v.label }))} />
             <p className="text-[11.5px] -mt-2 mb-3.5 px-1" style={{ color: MUTED }}>{ALERT_PLANS[alertPlan].desc}</p>
+            </>)}
             <p className="text-[13px] font-bold mb-2" style={{ color: TEXT }}>몇 시에 알릴까요?</p>
             <CalcModeSwitch value={String(alertHour)} onChange={(v) => setAlertHour(Number(v))} options={ALERT_HOURS.map((x) => ({ key: String(x.h), label: x.label }))} />
           </div>
@@ -5663,7 +5738,7 @@ export default function App() {
                 );
               })}
             </div>
-            <p className="text-[11.5px] mt-2 leading-relaxed break-keep" style={{ color: MUTED }}>마감을 놓치지 않게, 고른 요일의 알림은 버리지 않고 그 전날로 옮겨요.</p>
+            <p className="text-[11.5px] mt-2 leading-relaxed break-keep" style={{ color: MUTED }}>마감을 놓치지 않게, 고른 요일의 알림은 버리지 않고 그 전날로 옮겨요. 새 공고는 다음 받는 날에 모아서 보내요.</p>
           </div>
         </div>
 
@@ -5822,7 +5897,16 @@ export default function App() {
     return (
       <Shell>
         <SectionHeader title="새 공고 소식" onBack={() => setScreen({ view: "home" })} />
-        <NoticeList notices={notices} region={homeRegion} onOpen={(id) => setScreen({ view: "notice", id, from: "notices" })} />
+        <NoticeList
+          key={screen.at || 0}
+          alert={{
+            on: noticeAlertOn,
+            text: noticeAlertOn ? `${noticeWhere} 새 공고를 ${alertHourLabel}쯤 알려드려요` : `${noticeWhere} 새 공고가 올라오면 알려드릴까요?`,
+            onClick: noticeAlertOn ? () => setScreen({ view: "alertSettings" }) : toggleNoticeAlert,
+          }}
+          notices={notices}
+          region={homeRegion}
+          onOpen={(id) => setScreen({ view: "notice", id, from: "notices" })} />
       </Shell>
     );
   }
@@ -5832,7 +5916,7 @@ export default function App() {
     return (
       <Shell>
         <SectionHeader title="공고 보기" onBack={() => setScreen({ view: screen.from || "home" })} right={n && <NoticeHeart active={noticeFavs.has(n.id)} onClick={() => noticeFavs.toggle(n)} />} />
-        {n ? <NoticeDetail n={n} /> : <p className="text-sm text-center py-16" style={{ color: MUTED }}>접수가 끝나 목록에서 빠진 공고예요.</p>}
+        {n ? <NoticeDetail n={n} /> : <p className="text-sm text-center py-16" style={{ color: MUTED }}>{noticeRefreshing || !notices.ready ? "공고를 불러오고 있어요." : "접수가 끝나 목록에서 빠진 공고예요."}</p>}
       </Shell>
     );
   }
@@ -6299,8 +6383,8 @@ export default function App() {
                 <p className="text-[14.5px] font-bold" style={{ color: TEXT }}>알림 설정</p>
                 <p className="text-[12px] truncate" style={{ color: MUTED }}>
                   {(() => {
-                    const n = [notifyEnabled, taxAlertOn, rateAlertOn].filter(Boolean).length;
-                    if (!n) return "꺼져 있어요 · 마감·세금·금리 발표일 알림";
+                    const n = [noticeAlertOn, notifyEnabled, taxAlertOn, rateAlertOn].filter(Boolean).length;
+                    if (!n) return "꺼져 있어요 · 새 공고·마감·세금 알림";
                     return `${n}개 켜짐 · ${ALERT_PLANS[alertPlan].label} · ${ALERT_HOURS.find((x) => x.h === alertHour).label}${Capacitor.isNativePlatform() ? ` · 예약 ${scheduledAlerts.length}개` : ""}`;
                   })()}
                 </p>

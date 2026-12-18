@@ -30,6 +30,7 @@ const FIELD = {
   수출: { img: exportImg, color: "#2F7FC4" },
 };
 const fieldOf = (n) => FIELD[n.field] || { img: manageImg, color: "#6B7386" };
+export const NOTICE_FIELDS = Object.keys(FIELD);
 const FIELD_ORDER = [...Object.keys(FIELD), "기타"];
 const PAGE = 40;
 
@@ -73,6 +74,9 @@ let memo = null;
 export const resetNoticeFilter = () => {
   memo = null;
 };
+export const showFreshNotices = (region) => {
+  memo = { region, field: "전체", mode: "fresh", query: "", limit: PAGE };
+};
 
 // 지역 고르기 창 — 휴대폰 기본 선택 창은 다크 모드에서 까맣게 떠서 앱 모양으로 직접 만들어요 (뒤로가기 = 창만 닫기)
 function RegionSheet({ value, onPick, onClose }) {
@@ -100,7 +104,7 @@ function RegionSheet({ value, onPick, onClose }) {
   );
 }
 
-export function NoticeList({ notices, region: homeRegion, onOpen }) {
+export function NoticeList({ notices, region: homeRegion, onOpen, alert }) {
   const [f, setF] = useState(() => memo || { region: homeRegion, field: "전체", mode: "all", query: "", limit: PAGE });
   const [pick, setPick] = useState(false);
   const set = (patch) => {
@@ -137,6 +141,12 @@ export function NoticeList({ notices, region: homeRegion, onOpen }) {
             {fresh.length ? `7일 안에 새 공고 ${fresh.length}건!` : `지금 볼 수 있는 공고 ${base.length}건`}
           </p>
         </div>
+      </div>
+      {/* 새 공고 알림: 꺼져 있으면 켜기, 켜져 있으면 설정으로 */}
+      <div className="flex items-center gap-2.5 rounded-[18px] pl-3.5 pr-2.5 py-2 mb-3" style={CARD}>
+        <img src={bellImg} alt="" className="w-7 h-7 object-contain shrink-0" />
+        <p className="flex-1 min-w-0 text-[12.5px] font-semibold break-keep leading-snug" style={{ color: TEXT }}>{alert.text}</p>
+        <button onClick={alert.onClick} className="shrink-0 px-3 py-2 rounded-full text-[12.5px] font-bold whitespace-nowrap" style={alert.on ? { background: BLUE_SOFT, color: BLUE } : BTN_PRIMARY}>{alert.on ? "알림 설정" : "알림 켜기"}</button>
       </div>
       <div className="flex gap-2 mb-3">
         {tiles.map((t) => (

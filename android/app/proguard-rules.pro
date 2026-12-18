@@ -17,3 +17,4 @@
 # 광고 SDK가 쓰는 WorkManager 저장소 — 지워지면 출시판이 켜자마자 꺼짐
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 -keep class androidx.work.impl.WorkDatabase_Impl { *; }
+-keep class * extends androidx.work.InputMerger { <init>(); }
