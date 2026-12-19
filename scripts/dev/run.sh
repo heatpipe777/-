@@ -5,7 +5,7 @@
 #   bash scripts/dev/run.sh                         빌드 → 설치 → 앱 실행
 #   bash scripts/dev/run.sh --shot 05_calc,12_news  … + 화면 캡처 (shots.mjs 이름, 결과: $SHOT_DIR)
 #   bash scripts/dev/run.sh --audit 계산기,MY        … + 바뀐 화면만 배치 점검 (일반 폰 크기)
-#   bash scripts/dev/run.sh --full-audit            … + 전체 점검 3크기 (출시 전 마지막에 한 번)
+#   bash scripts/dev/run.sh --full-audit            … + 전체 점검 11조건 (출시 전 마지막에 한 번)
 #   --no-build  빌드 없이 설치된 앱으로만
 #   --stop      끝나면 Pixel_Test 끄기
 # (set -e 쓰지 않아요: 기기 찾기 등에서 "없음"이 정상 결과일 수 있어요)
@@ -25,7 +25,11 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+# 두 대로 나눠 돌릴 때: EMU_SERIAL=emulator-5556 AUDIT_PORT=9446 SIZES="태블릿" 
+#   둘째 기기는 Pixel_Test.avd를 복사한 임시 AVD로 (★ -read-only로 켜면 멈춰요, 2026-12-19)
+PORT=${AUDIT_PORT:-9444}; export AUDIT_PORT=$PORT PROBE_PORT=$PORT
 find_emu() {
+  [ -n "$EMU_SERIAL" ] && { echo $EMU_SERIAL; return; }
   for d in $($ADB devices | grep -o "^emulator-[0-9]*"); do
     [ "$($ADB -s $d emu avd name 2>/dev/null | head -1 | tr -d '\r')" = "Pixel_Test" ] && { echo $d; return; }
   done
@@ -39,7 +43,7 @@ $ADB start-server </dev/null >/dev/null 2>&1
 SERIAL=$(find_emu)
 if [ -z "$SERIAL" ]; then
   echo "▶ Pixel_Test 켜는 중"
-  (cd /c/Users/미미 && ANDROID_AVD_HOME="C:/Android/avd" nohup /c/Android/Sdk/emulator/emulator.exe -avd Pixel_Test -no-boot-anim -gpu host </dev/null >/dev/null 2>&1 &)
+  (cd /c/Users/미미 && ANDROID_AVD_HOME="C:/Android/avd" nohup /c/Android/Sdk/emulator/emulator.exe -avd Pixel_Test -crash-report-mode never -no-boot-anim -gpu host </dev/null >/dev/null 2>&1 &)
 fi
 if [ $BUILD = 1 ]; then
   echo "▶ 빌드"
@@ -60,7 +64,7 @@ connect() {
   s am force-stop $PKG; s monkey -p $PKG 1 >/dev/null 2>&1; sleep 12
   local S=$(s cat /proc/net/unix | grep -o "webview_devtools_remote_[0-9]*" | tail -1)
   # 받아가게 전용 포트 9444 (다른 작업방은 9333 — 건드리지 않아요)
-  $ADB forward --remove tcp:9444 >/dev/null 2>&1; $ADB forward tcp:9444 localabstract:$S >/dev/null
+  $ADB forward --remove tcp:$PORT >/dev/null 2>&1; $ADB forward tcp:$PORT localabstract:$S >/dev/null
 }
 connect
 echo "▶ 실행 완료 ($SERIAL)"
@@ -80,20 +84,20 @@ if [ $FULL = 1 ]; then
   # 기종(눈건강365와 같은 목록): 갤럭시크게 360x800dp(사용자 폰 설정) · 작은폰 16:9 · 작고긴폰 20:9 · 일반폰 · 접는폰(펼침) · 태블릿 · 큰태블릿
   #  + 조건: 갤럭시크게는 다크 모드로(시스템 줄 아이콘 확인), 글자 크게 130%
   #  한 기종만 다시 볼 땐: SIZES=접는폰 bash scripts/dev/run.sh --no-build --full-audit
-  for cfg in "갤럭시크게_다크 1080x2400 480 yes 1.0" "작은폰 720x1280 320 no 1.0" "작고긴폰 720x1600 320 no 1.0" "일반폰 reset reset no 1.0" "접는폰 1768x2208 420 no 1.0" "태블릿 1600x2560 320 no 1.0" "큰태블릿 2048x2732 320 no 1.0" "글자크게 1080x2400 480 no 1.3"; do
+  for cfg in "갤럭시크게_다크 1080x2400 480 yes 1.0" "작은폰 720x1280 320 no 1.0" "작고긴폰 720x1600 320 no 1.0" "일반폰 reset reset no 1.0" "접는폰 1768x2208 420 no 1.0" "태블릿 1600x2560 320 no 1.0" "큰태블릿 2048x2732 320 no 1.0" "글자크게 1080x2400 480 no 1.3" "플립바깥 948x1048 360 no 1.0" "가로8인치 2048x1280 320 no 1.0" "가로13인치 2400x1350 240 no 1.0"; do
     [ -n "$SIZES" ] && ! echo "$cfg" | grep -q "$SIZES" && continue
     set -- $cfg; s wm size $2; s wm density $3; s cmd uimode night $4 >/dev/null; s settings put system font_scale $5; sleep 8; connect
     N=$((${N:-0}+1))
     out=$(cd "$PROJ" && node scripts/layout-audit.mjs 2>&1)
     echo "== $1: 통과 $(echo "$out" | grep -c '^✅') / $(echo "$out" | tail -1)"; echo "$out" | grep "^❌\|^   -" | head -10
     # 다크 모드처럼 시스템 줄 색이 바뀌는 조건: 아이콘이 바탕에 묻히지 않는지 캡처로 확인
-    rm -f "$TEMP/sysbar.png"; s screencap -p /sdcard/sysbar.png; MSYS_NO_PATHCONV=1 $ADB pull /sdcard/sysbar.png "$TEMP/sysbar.png" >/dev/null 2>&1
-    sb=$(cd "$PROJ" && node scripts/dev/sysbar_check.cjs "$TEMP/sysbar.png"); echo "   $sb"
+    rm -f "$TEMP/sysbar_$PORT.png"; s screencap -p /sdcard/sysbar.png; MSYS_NO_PATHCONV=1 $ADB pull /sdcard/sysbar.png "$TEMP/sysbar_$PORT.png" >/dev/null 2>&1
+    sb=$(cd "$PROJ" && node scripts/dev/sysbar_check.cjs "$TEMP/sysbar_$PORT.png"); echo "   $sb"
     case "$sb" in *"안 보임"*) ;; *) echo "$out" | grep -q "문제 없음" && OK=$((OK+1));; esac
   done
   s wm size reset; s wm density reset; s cmd uimode night no >/dev/null; s settings put system font_scale 1.0
   A=$(( $(anr) - B )); echo "전체 점검: $OK/$N 조건 통과, 응답 없음 $A"
-  [ $OK = $N ] && [ $A = 0 ] && echo "PASS" > "$TEMP/badagage_full_audit.txt" || echo "FAIL" > "$TEMP/badagage_full_audit.txt"
+  [ $OK = $N ] && [ $A = 0 ] && echo "PASS" > "$TEMP/badagage_full_audit_$PORT.txt" || echo "FAIL" > "$TEMP/badagage_full_audit_$PORT.txt"
 fi
 
 [ $STOP = 1 ] && $ADB -s $SERIAL emu kill >/dev/null && echo "▶ Pixel_Test 종료"
