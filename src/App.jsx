@@ -58,6 +58,7 @@ import {
 } from "lucide-react";
 import { Capacitor, CapacitorHttp, registerPlugin } from "@capacitor/core";
 import { Device } from "@capacitor/device";
+import { checkUpdate, doUpdate, updateLater } from "./appUpdate.js";
 import { AdMob, BannerAdPosition, BannerAdSize, BannerAdPluginEvents, InterstitialAdPluginEvents } from "@capacitor-community/admob";
 import { App as CapApp } from "@capacitor/app";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -470,6 +471,34 @@ function ReviewAskDialog({ callName, stats, onExit, onReview, onClose }) {
         </div>
         <button onClick={shareApp} className="mt-3 text-[12.5px] font-semibold inline-flex items-center gap-1 px-2 py-1.5" style={{ color: MUTED }}>
           <Share2 size={13} /> 동료 사장님께 알려주기
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// 새 버전 알림 창 (src/appUpdate.js) — 지금 업데이트 = 앱 안에서 바로 / 나중에 = 오늘은 다시 안 물어요
+function UpdateAskDialog({ onUpdate, onLater }) {
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      await onUpdate();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="fixed inset-0 flex items-center justify-center px-4" style={{ zIndex: 70, background: "rgba(20,24,36,0.55)" }} onClick={() => !busy && onLater()}>
+      <div data-upd onClick={(e) => e.stopPropagation()} className="w-full rounded-[26px] bg-white px-5 pt-6 pb-3 text-center overflow-y-auto" style={{ maxWidth: 340, maxHeight: "calc(100% - 120px)", boxShadow: "0 20px 50px rgba(0,0,0,0.25)" }}>
+        <img src={mascotCheerImg} alt="" draggable={false} className="mx-auto object-contain [@media(max-height:420px)]:hidden" style={{ width: "min(104px, 14vh)", height: "min(104px, 14vh)" }} />
+        <p className="text-[18px] font-extrabold mt-3 break-keep leading-snug" style={{ color: TEXT }}>새 버전이 나왔어요</p>
+        <p className="text-[13px] mt-1.5 break-keep leading-relaxed [@media(max-height:420px)]:hidden" style={{ color: MUTED }}>더 좋아진 기능과 고친 점이 들어 있어요</p>
+        <button onClick={go} disabled={busy} className="w-full mt-5 py-3.5 rounded-2xl text-[14.5px] font-bold disabled:opacity-60" style={BTN_PRIMARY}>
+          지금 업데이트
+        </button>
+        <button onClick={onLater} disabled={busy} className="mt-1 px-4 text-[13px] font-semibold disabled:opacity-50" style={{ color: MUTED, minHeight: 44 }}>
+          나중에
         </button>
       </div>
     </div>
@@ -5379,6 +5408,7 @@ export default function App() {
   // 안드로이드 뒤로가기 버튼: 열린 창 닫기 → 이전 화면 → 홈 탭 → 그래도 홈이면 앱 종료
   const backRef = useRef(null);
   backRef.current = () => {
+    if (updShown) return updLater(); // 업데이트 창에서 뒤로 = 나중에
     if (exitOpen) return setExitOpen(false); // 종료 창에서 한 번 더 누르면 창만 닫아요
     if (window.__subBack) return window.__subBack();
     if (screen.view === "regionPicker" && pickerStep === "district") return setPickerStep("province");
@@ -5405,6 +5435,23 @@ export default function App() {
   const [exitOpen, setExitOpen] = useState(false); // false | "exit" | "review"
   useEffect(() => {
     recordAppOpen();
+  }, []);
+  // 새 버전 알림: 켤 때(시작 인트로 뒤)·돌아올 때 확인하고, 홈 첫 화면에서만 띄워요 (다른 화면을 보는 중이면 홈에 돌아왔을 때)
+  const [upd, setUpd] = useState(null);
+  const updShown = !!upd && atHomeHub && prefsLoaded && onboardDone && !exitOpen;
+  const updLater = () => {
+    updateLater(upd?.v);
+    setUpd(null);
+  };
+  useEffect(() => {
+    const run = () => document.visibilityState === "visible" && checkUpdate().then((r) => r && setUpd(r));
+    const tm = setTimeout(run, 2500);
+    document.addEventListener("visibilitychange", run);
+    window.__showUpd = () => setUpd({ v: 0, now: false }); // 점검용
+    return () => {
+      clearTimeout(tm);
+      document.removeEventListener("visibilitychange", run);
+    };
   }, []);
   // 문의 답변: 앱을 켜거나 다시 열 때 확인하고(한 시간에 한 번), 새 답변은 홈에서 한 번만 알려요
   const [replyNotice, setReplyNotice] = useState(false);
@@ -6479,6 +6526,7 @@ export default function App() {
         </>
       )}
 
+      {updShown && <UpdateAskDialog onUpdate={() => doUpdate(upd)} onLater={updLater} />}
       {exitOpen === "exit" && (
         <ExitDialog
           onCancel={() => setExitOpen(false)}

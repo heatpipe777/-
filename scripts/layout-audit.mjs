@@ -140,7 +140,8 @@ window.__audit = {
           const y = r.top + r.height / 2;
           for (const x of [r.left + 2, r.left + r.width / 2, r.right - 2]) {
             const top = document.elementFromPoint(x, y);
-            if (top && top.tagName === "IMG" && !host.contains(top)) {
+            const modal = top?.closest(".fixed.inset-0"); // 떠 있는 창 뒤의 글자는 가려지는 게 정상
+            if (top && top.tagName === "IMG" && !host.contains(top) && (!modal || modal.contains(host))) {
               seen.add(host);
               issues.push({ type: "글자가 그림에 가려짐", el: label(host) });
               break;
@@ -160,6 +161,8 @@ true;
 
 const SCREENS = [
   { name: "홈", steps: [["home"]] },
+  { name: "업데이트 창", steps: [["home"], ["eval", "__showUpd()"]] },
+  { name: "업데이트 창 닫힘", steps: [["click", "나중에"]] },
   { name: "지원금 목록", steps: [["home"], ["click", "지원금 찾기"]] },
   { name: "접수마감", steps: [["click", "접수마감"]] },
   { name: "지원금 상세", steps: [["click", "신청가능"], ["click", "일반경영안정자금"]] },
@@ -245,6 +248,8 @@ for (const [idx, sc] of SCREENS.entries()) {
         if (!ok) break;
         await sleep(400);
       }
+    } else if (kind === "eval") {
+      await evaluate(`${arg}; true`); // 가끔 뜨는 창을 점검용으로 바로 띄워요
     } else if (kind === "try") {
       // 있으면 누르고, 없으면 그냥 넘어가요 (예: 이미 진단했으면 결과 화면에서 "다시 진단")
       await evaluate(`__audit.click(${JSON.stringify(arg)})`);
