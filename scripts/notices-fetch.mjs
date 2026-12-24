@@ -13,11 +13,12 @@ const raw = (process.env.DATA_GO_KR_KEY || "").trim();
 if (!raw) fail("DATA_GO_KR_KEY 없음");
 const KEY = raw.includes("%") ? raw : encodeURIComponent(raw);
 const PAGE = 100;
+const WAITS = [5, 15, 40, 90, 150]; // 다시 시도 전 기다리는 초 — 정부 서버가 몇 분 안 될 때를 넘기게 (2026-12-24 접속 실패)
 
 async function getPage(page) {
   let why = "";
-  for (let i = 0; i < 4; i++) {
-    if (i) await new Promise((r) => setTimeout(r, 5000 * i));
+  for (let i = 0; i <= WAITS.length; i++) {
+    if (i) await new Promise((r) => setTimeout(r, WAITS[i - 1] * 1000));
     try {
       const res = await fetch(
         `https://apis.data.go.kr/1421000/bizinfo/pblancBsnsService?dataType=json&numOfRows=${PAGE}&pageNo=${page}&serviceKey=${KEY}`,
